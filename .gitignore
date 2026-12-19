@@ -1,0 +1,40 @@
+# Build output
+/target/
+**/target/
+/build/
+/dist/
+/out/
+
+# Local runtime state
+*.db
+*.db-shm
+*.db-wal
+
+# Temporary reports and plans
+tmp/
+.tmp/
+coverage/
+.cache/
+docs/plans/
+docs/reports/
+*.log
+*.tmp
+
+# Local environment and secrets — commit .env.example only
+.env
+.env.*
+!.env.example
+
+# OS and editor noise
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+.cursor/
+*.swp
+*.swo
+
+# Dependency and interpreter state
+node_modules/
+__pycache__/
+*.py[cod]
