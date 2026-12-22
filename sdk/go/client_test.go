@@ -2,6 +2,7 @@ package telostate_test
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -14,7 +15,7 @@ func testBinary(t *testing.T) string {
 	if v := os.Getenv("TELOSTATE_TEST_BIN"); v != "" {
 		return v
 	}
-	t.Skip("TELOSTATE_TEST_BIN not set")
+	t.Fatal("TELOSTATE_TEST_BIN not set; run scripts/verify.sh to build and test the runtime")
 	return ""
 }
 
@@ -64,6 +65,19 @@ func TestTriadLifecycleOverStdio(t *testing.T) {
 		t.Fatalf("unexpected anchor projection: %+v", anchor)
 	}
 
+	assertRefusal := func(regressed bool, code string) {
+		t.Helper()
+		_, err := client.TryClose(ctx, telostate.TryCloseRequest{
+			TelosID:           "goal-1",
+			BaselineRegressed: regressed,
+		})
+		var remote *telostate.RemoteError
+		if !errors.As(err, &remote) || remote.Code != code {
+			t.Fatalf("expected %s, got %v", code, err)
+		}
+	}
+	assertRefusal(false, "unsatisfied_conditions")
+
 	if _, err := client.RecordEvidence(ctx, telostate.RecordEvidenceRequest{
 		TelosID:        "goal-1",
 		ConditionID:    "verify",
@@ -73,6 +87,7 @@ func TestTriadLifecycleOverStdio(t *testing.T) {
 		t.Fatalf("RecordEvidence failed: %v", err)
 	}
 
+	assertRefusal(true, "baseline_regression")
 	closed, err := client.TryClose(ctx, telostate.TryCloseRequest{
 		TelosID:           "goal-1",
 		BaselineRegressed: false,
