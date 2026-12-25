@@ -120,6 +120,41 @@ type AdvanceEpochRequest struct {
 	CarrySlotKeys     []string         `json:"carry_slot_keys,omitempty"`
 }
 
+type CommitGenerationRequest struct {
+	TelosID           string           `json:"telos_id"`
+	ExpectedEpoch     uint32           `json:"expected_epoch,omitempty"`
+	NewOriginSummary  string           `json:"new_origin_summary"`
+	NewBaselineRef    string           `json:"new_baseline_ref,omitempty"`
+	NewInvariants     []string         `json:"new_invariants,omitempty"`
+	UpdatedObjective  string           `json:"updated_objective,omitempty"`
+	ReplaceConditions []ConditionInput `json:"replace_conditions,omitempty"`
+	CarrySlotKeys     []string         `json:"carry_slot_keys,omitempty"`
+}
+
+type RollbackGenerationRequest struct {
+	TelosID                string `json:"telos_id"`
+	ExpectedEpoch          uint32 `json:"expected_epoch,omitempty"`
+	Reason                 string `json:"reason"`
+	ClearConditionEvidence bool   `json:"clear_condition_evidence"`
+}
+
+type BeginReworkRequest struct {
+	TelosID       string `json:"telos_id"`
+	ExpectedEpoch uint32 `json:"expected_epoch,omitempty"`
+	Focus         string `json:"focus,omitempty"`
+}
+
+type SyncActiveReworkPreconditionsRequest struct {
+	TelosID       string           `json:"telos_id"`
+	ExpectedEpoch uint32           `json:"expected_epoch,omitempty"`
+	Preconditions []ConditionInput `json:"preconditions,omitempty"`
+}
+
+type ClosureJudgmentRequest struct {
+	TelosID           string `json:"telos_id"`
+	BaselineRegressed bool   `json:"baseline_regressed"`
+}
+
 type OriginState struct {
 	Epoch       uint32   `json:"epoch"`
 	Summary     string   `json:"summary"`
@@ -149,6 +184,41 @@ type AnchorProjection struct {
 	GoalHint              string   `json:"goal_hint"`
 	WorkingSummary        string   `json:"working_summary"`
 	UnsatisfiedConditions []string `json:"unsatisfied_conditions"`
+}
+
+type GoalClosureJudgment struct {
+	TelosID                     string   `json:"telos_id"`
+	Status                      string   `json:"status"`
+	Decision                    string   `json:"decision"`
+	GoalClosed                  bool     `json:"goal_closed"`
+	ReadyToClose                bool     `json:"ready_to_close"`
+	BaselineRegressed           bool     `json:"baseline_regressed"`
+	ConditionCount              uint32   `json:"condition_count"`
+	SatisfiedConditionCount     uint32   `json:"satisfied_condition_count"`
+	EvidenceBoundConditionCount uint32   `json:"evidence_bound_condition_count"`
+	UnsatisfiedConditions       []string `json:"unsatisfied_conditions"`
+	MissingEvidenceConditions   []string `json:"missing_evidence_conditions"`
+}
+
+type ObservationSnapshot struct {
+	TelosID                       string   `json:"telos_id"`
+	Status                        string   `json:"status"`
+	GoalClosed                    bool     `json:"goal_closed"`
+	CurrentEpoch                  uint32   `json:"current_epoch"`
+	ArchivedEpochs                []uint32 `json:"archived_epochs"`
+	ArchivedEpochCount            uint32   `json:"archived_epoch_count"`
+	GenerationCount               uint32   `json:"generation_count"`
+	RewindCount                   uint32   `json:"rewind_count"`
+	TotalRewindCount              uint32   `json:"total_rewind_count"`
+	TelosRevision                 uint32   `json:"telos_revision"`
+	ConditionCount                uint32   `json:"condition_count"`
+	SatisfiedConditionCount       uint32   `json:"satisfied_condition_count"`
+	EvidenceBoundConditionCount   uint32   `json:"evidence_bound_condition_count"`
+	UnsatisfiedConditionCount     uint32   `json:"unsatisfied_condition_count"`
+	MissingEvidenceConditionCount uint32   `json:"missing_evidence_condition_count"`
+	WorkingSlotCount              uint32   `json:"working_slot_count"`
+	MaxWorkingSlots               uint32   `json:"max_working_slots"`
+	HasBlocker                    bool     `json:"has_blocker"`
 }
 
 func Binary() string {
@@ -297,6 +367,42 @@ func (c *Client) RewindToOrigin(ctx context.Context, req RewindRequest) (TriadRe
 func (c *Client) AdvanceEpoch(ctx context.Context, req AdvanceEpochRequest) (TriadRecord, error) {
 	var out TriadRecord
 	err := c.call(ctx, "advance_epoch", req, &out)
+	return out, err
+}
+
+func (c *Client) CommitGeneration(ctx context.Context, req CommitGenerationRequest) (TriadRecord, error) {
+	var out TriadRecord
+	err := c.call(ctx, "commit_generation", req, &out)
+	return out, err
+}
+
+func (c *Client) RollbackGeneration(ctx context.Context, req RollbackGenerationRequest) (TriadRecord, error) {
+	var out TriadRecord
+	err := c.call(ctx, "rollback_generation", req, &out)
+	return out, err
+}
+
+func (c *Client) BeginActiveRework(ctx context.Context, req BeginReworkRequest) (TriadRecord, error) {
+	var out TriadRecord
+	err := c.call(ctx, "begin_active_rework", req, &out)
+	return out, err
+}
+
+func (c *Client) SyncActiveReworkPreconditions(ctx context.Context, req SyncActiveReworkPreconditionsRequest) (TriadRecord, error) {
+	var out TriadRecord
+	err := c.call(ctx, "sync_active_rework_preconditions", req, &out)
+	return out, err
+}
+
+func (c *Client) JudgeGoalClosure(ctx context.Context, req ClosureJudgmentRequest) (GoalClosureJudgment, error) {
+	var out GoalClosureJudgment
+	err := c.call(ctx, "judge_goal_closure", req, &out)
+	return out, err
+}
+
+func (c *Client) ExportObservationSnapshot(ctx context.Context, telosID string) (ObservationSnapshot, error) {
+	var out ObservationSnapshot
+	err := c.call(ctx, "export_observation_snapshot", map[string]string{"telos_id": telosID}, &out)
 	return out, err
 }
 

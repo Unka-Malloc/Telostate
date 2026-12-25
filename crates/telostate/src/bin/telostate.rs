@@ -2,8 +2,9 @@ use std::env;
 use std::io::{self, BufRead, Write};
 use std::process::ExitCode;
 use telostate::custodian::{
-    AdvanceEpochRequest, CreateTriadRequest, Custodian, PatchWorkingRequest, RecordEvidenceRequest,
-    RewindRequest, TryCloseRequest,
+    AdvanceEpochRequest, BeginReworkRequest, ClosureJudgmentRequest, CommitGenerationRequest,
+    CreateTriadRequest, Custodian, PatchWorkingRequest, RecordEvidenceRequest, RewindRequest,
+    RollbackGenerationRequest, SyncActiveReworkPreconditionsRequest, TryCloseRequest,
 };
 use telostate::protocol::handle_line;
 use telostate::store::Store;
@@ -94,6 +95,57 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 serde_json::to_string_pretty(&cust.advance_epoch(req)?)?
             );
         }
+        "commit-generation" => {
+            let raw =
+                flag_value(&args, "--json").ok_or("missing --json <CommitGenerationRequest>")?;
+            let req: CommitGenerationRequest = serde_json::from_str(&raw)?;
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&cust.commit_generation(req)?)?
+            );
+        }
+        "rollback-generation" => {
+            let raw =
+                flag_value(&args, "--json").ok_or("missing --json <RollbackGenerationRequest>")?;
+            let req: RollbackGenerationRequest = serde_json::from_str(&raw)?;
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&cust.rollback_generation(req)?)?
+            );
+        }
+        "begin-rework" => {
+            let raw = flag_value(&args, "--json").ok_or("missing --json <BeginReworkRequest>")?;
+            let req: BeginReworkRequest = serde_json::from_str(&raw)?;
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&cust.begin_active_rework(req)?)?
+            );
+        }
+        "sync-rework-preconditions" => {
+            let raw = flag_value(&args, "--json")
+                .ok_or("missing --json <SyncActiveReworkPreconditionsRequest>")?;
+            let req: SyncActiveReworkPreconditionsRequest = serde_json::from_str(&raw)?;
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&cust.sync_active_rework_preconditions(req)?)?
+            );
+        }
+        "judge-closure" => {
+            let raw =
+                flag_value(&args, "--json").ok_or("missing --json <ClosureJudgmentRequest>")?;
+            let req: ClosureJudgmentRequest = serde_json::from_str(&raw)?;
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&cust.judge_goal_closure(req)?)?
+            );
+        }
+        "snapshot" => {
+            let id = flag_value(&args, "--id").ok_or("missing --id <telos_id>")?;
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&cust.export_observation_snapshot(&id)?)?
+            );
+        }
         "anchor" => {
             let id = flag_value(&args, "--id").ok_or("missing --id <telos_id>")?;
             println!(
@@ -112,6 +164,6 @@ fn flag_value(args: &[String], flag: &str) -> Option<String> {
 
 fn print_usage() {
     println!(
-        "Usage: telostate <serve|create|patch|evidence|close|rewind|advance-epoch|anchor> --db <sqlite-path> [--id <telos_id>] [--json <payload>]"
+        "Usage: telostate <serve|create|patch|evidence|close|rewind|advance-epoch|commit-generation|rollback-generation|begin-rework|sync-rework-preconditions|judge-closure|snapshot|anchor> --db <sqlite-path> [--id <telos_id>] [--json <payload>]"
     );
 }

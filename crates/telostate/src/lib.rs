@@ -1,5 +1,6 @@
 pub mod custodian;
 pub mod model;
+pub mod ports;
 pub mod protocol;
 pub mod store;
 
@@ -21,6 +22,14 @@ pub enum TelostateError {
     UnsatisfiedConditions(Vec<String>),
     #[error("invalid_argument: {0}")]
     InvalidArgument(String),
+    #[error("generation_conflict: triad {id} is at epoch {actual}, expected {expected}")]
+    GenerationConflict {
+        id: String,
+        expected: u32,
+        actual: u32,
+    },
+    #[error("rework_precondition_failed: triad {id} is {status}, expected active")]
+    ReworkPreconditionFailed { id: String, status: String },
     #[error("storage_error: {0}")]
     Storage(#[from] rusqlite::Error),
     #[error("serialization_error: {0}")]

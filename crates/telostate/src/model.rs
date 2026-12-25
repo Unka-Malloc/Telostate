@@ -140,6 +140,22 @@ pub struct TelosSpec {
     pub objective: String,
     pub revision: u32,
     pub conditions: Vec<ClosureCondition>,
+    #[serde(default)]
+    pub rework_preconditions: Vec<ClosureCondition>,
+}
+
+impl TelosSpec {
+    pub fn closure_conditions(&self) -> impl Iterator<Item = &ClosureCondition> {
+        self.conditions
+            .iter()
+            .chain(self.rework_preconditions.iter())
+    }
+
+    pub fn closure_conditions_mut(&mut self) -> impl Iterator<Item = &mut ClosureCondition> {
+        self.conditions
+            .iter_mut()
+            .chain(self.rework_preconditions.iter_mut())
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -170,4 +186,50 @@ pub struct AnchorProjection {
     pub goal_hint: String,
     pub working_summary: String,
     pub unsatisfied_conditions: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ClosureDecision {
+    Closed,
+    ReadyToClose,
+    Blocked,
+    Terminal,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GoalClosureJudgment {
+    pub telos_id: String,
+    pub status: TriadStatus,
+    pub decision: ClosureDecision,
+    pub goal_closed: bool,
+    pub ready_to_close: bool,
+    pub baseline_regressed: bool,
+    pub condition_count: u32,
+    pub satisfied_condition_count: u32,
+    pub evidence_bound_condition_count: u32,
+    pub unsatisfied_conditions: Vec<String>,
+    pub missing_evidence_conditions: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ObservationSnapshot {
+    pub telos_id: String,
+    pub status: TriadStatus,
+    pub goal_closed: bool,
+    pub current_epoch: u32,
+    pub archived_epochs: Vec<u32>,
+    pub archived_epoch_count: u32,
+    pub generation_count: u32,
+    pub rewind_count: u32,
+    pub total_rewind_count: u32,
+    pub telos_revision: u32,
+    pub condition_count: u32,
+    pub satisfied_condition_count: u32,
+    pub evidence_bound_condition_count: u32,
+    pub unsatisfied_condition_count: u32,
+    pub missing_evidence_condition_count: u32,
+    pub working_slot_count: u32,
+    pub max_working_slots: u32,
+    pub has_blocker: bool,
 }
