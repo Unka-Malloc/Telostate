@@ -346,6 +346,163 @@ fn observation_snapshot_exports_generation_and_closure_metrics() {
 }
 
 #[test]
+fn replacement_generation_cannot_collide_with_retained_rework_namespace() {
+    let mut cust = test_custodian();
+    create_triad(&mut cust, "t-namespace-collision");
+    cust.sync_active_rework_preconditions(SyncActiveReworkPreconditionsRequest {
+        telos_id: "t-namespace-collision".into(),
+        expected_epoch: Some(1),
+        preconditions: vec![ConditionInput {
+            condition_id: "repair".into(),
+            description: "repair the active correctness finding".into(),
+        }],
+    })
+    .unwrap();
+    for condition_id in ["verify", "repair"] {
+        cust.record_evidence(RecordEvidenceRequest {
+            telos_id: "t-namespace-collision".into(),
+            condition_id: condition_id.into(),
+            evidence_ref: format!("verify/{condition_id}.json"),
+            evidence_digest: Some(format!("sha256:{condition_id}")),
+        })
+        .unwrap();
+    }
+    let before = cust.store.get_triad("t-namespace-collision").unwrap();
+
+    let mut invalid = generation_request("t-namespace-collision", Some(1));
+    invalid.replace_conditions = Some(vec![ConditionInput {
+        condition_id: "repair".into(),
+        description: "replacement goal condition".into(),
+    }]);
+    let err = cust.commit_generation(invalid).unwrap_err();
+    assert!(matches!(err, TelostateError::InvalidArgument(_)));
+    assert_eq!(
+        err.to_string(),
+        "invalid_argument: rework precondition collides with goal condition: repair"
+    );
+
+    let after = cust.store.get_triad("t-namespace-collision").unwrap();
+    assert_eq!(after, before);
+    assert_eq!(after.origin.epoch, 1);
+    assert!(
+        cust.store
+            .list_archives("t-namespace-collision")
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(
+        after.telos.conditions[0].evidence_ref.as_deref(),
+        Some("verify/verify.json")
+    );
+    assert_eq!(
+        after.telos.rework_preconditions[0].evidence_ref.as_deref(),
+        Some("verify/repair.json")
+    );
+}
+
+#[test]
+fn replacement_generation_with_distinct_ids_retains_rework_and_closes_normally() {
+    let mut cust = test_custodian();
+    create_triad(&mut cust, "t-namespace-distinct");
+    cust.sync_active_rework_preconditions(SyncActiveReworkPreconditionsRequest {
+        telos_id: "t-namespace-distinct".into(),
+        expected_epoch: Some(1),
+        preconditions: vec![ConditionInput {
+            condition_id: "repair".into(),
+            description: "repair the active correctness finding".into(),
+        }],
+    })
+    .unwrap();
+    cust.record_evidence(RecordEvidenceRequest {
+        telos_id: "t-namespace-distinct".into(),
+        condition_id: "repair".into(),
+        evidence_ref: "verify/repair.json".into(),
+        evidence_digest: None,
+    })
+    .unwrap();
+
+    let mut commit = generation_request("t-namespace-distinct", Some(1));
+    commit.replace_conditions = Some(vec![ConditionInput {
+        condition_id: "new-goal".into(),
+        description: "replacement goal condition".into(),
+    }]);
+    let committed = cust.commit_generation(commit).unwrap();
+    assert_eq!(committed.origin.epoch, 2);
+    assert_eq!(committed.telos.conditions[0].condition_id, "new-goal");
+    assert_eq!(
+        committed.telos.rework_preconditions[0]
+            .evidence_ref
+            .as_deref(),
+        Some("verify/repair.json")
+    );
+
+    cust.record_evidence(RecordEvidenceRequest {
+        telos_id: "t-namespace-distinct".into(),
+        condition_id: "new-goal".into(),
+        evidence_ref: "verify/new-goal.json".into(),
+        evidence_digest: None,
+    })
+    .unwrap();
+    let judgment = cust
+        .judge_goal_closure(ClosureJudgmentRequest {
+            telos_id: "t-namespace-distinct".into(),
+            baseline_regressed: false,
+        })
+        .unwrap();
+    assert_eq!(judgment.decision, ClosureDecision::ReadyToClose);
+    assert_eq!(judgment.condition_count, 2);
+    assert_eq!(judgment.satisfied_condition_count, 2);
+    assert_eq!(judgment.evidence_bound_condition_count, 2);
+
+    let closed = cust
+        .try_close(TryCloseRequest {
+            telos_id: "t-namespace-distinct".into(),
+            baseline_regressed: false,
+        })
+        .unwrap();
+    assert_eq!(closed.status, TriadStatus::Closed);
+}
+
+#[test]
+fn create_rejects_duplicate_or_empty_closure_condition_identifiers() {
+    for conditions in [
+        vec![
+            ConditionInput {
+                condition_id: "duplicate".into(),
+                description: "first".into(),
+            },
+            ConditionInput {
+                condition_id: "duplicate".into(),
+                description: "second".into(),
+            },
+        ],
+        vec![ConditionInput {
+            condition_id: "  ".into(),
+            description: "blank identifier".into(),
+        }],
+    ] {
+        let mut cust = test_custodian();
+        let err = cust
+            .create_triad(CreateTriadRequest {
+                telos_id: "t-invalid-create".into(),
+                origin_summary: "clean baseline".into(),
+                baseline_ref: None,
+                invariants: vec![],
+                objective: "reject an invalid namespace".into(),
+                conditions,
+                initial_focus: None,
+                max_working_slots: None,
+            })
+            .unwrap_err();
+        assert!(matches!(err, TelostateError::InvalidArgument(_)));
+        assert!(matches!(
+            cust.store.get_triad("t-invalid-create"),
+            Err(TelostateError::NotFound(_))
+        ));
+    }
+}
+
+#[test]
 fn host_neutral_ports_are_object_safe_and_dependency_free() {
     let mut cust = test_custodian();
     create_triad(&mut cust, "t-port");

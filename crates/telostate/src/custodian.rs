@@ -151,6 +151,7 @@ impl Custodian {
                 "telos requires at least one closure condition".into(),
             ));
         }
+        validate_condition_inputs(&req.conditions, "closure condition")?;
         let origin = OriginState {
             epoch: 1,
             summary: req.origin_summary,
@@ -338,32 +339,7 @@ impl Custodian {
             let mut rec = load_mutable_triad(tx, &req.telos_id)?;
             ensure_expected_epoch(&rec, req.expected_epoch)?;
 
-            let mut seen = BTreeSet::new();
-            for input in &req.preconditions {
-                if input.condition_id.trim().is_empty() || input.description.trim().is_empty() {
-                    return Err(TelostateError::InvalidArgument(
-                        "rework preconditions require non-empty condition_id and description"
-                            .into(),
-                    ));
-                }
-                if !seen.insert(input.condition_id.clone()) {
-                    return Err(TelostateError::InvalidArgument(format!(
-                        "duplicate rework precondition: {}",
-                        input.condition_id
-                    )));
-                }
-                if rec
-                    .telos
-                    .conditions
-                    .iter()
-                    .any(|condition| condition.condition_id == input.condition_id)
-                {
-                    return Err(TelostateError::InvalidArgument(format!(
-                        "rework precondition collides with goal condition: {}",
-                        input.condition_id
-                    )));
-                }
-            }
+            validate_condition_inputs(&req.preconditions, "rework precondition")?;
 
             let mut next = Vec::with_capacity(req.preconditions.len());
             for input in req.preconditions {
@@ -386,6 +362,7 @@ impl Custodian {
                 };
                 next.push(condition);
             }
+            validate_condition_namespace(&rec.telos.conditions, &next)?;
 
             if rec.telos.rework_preconditions != next {
                 rec.telos.rework_preconditions = next;
@@ -504,6 +481,29 @@ fn advance_epoch_in_tx(
         });
     }
 
+    let replacement_conditions = match req.replace_conditions {
+        Some(conditions) => {
+            validate_condition_inputs(&conditions, "replacement closure condition")?;
+            Some(
+                conditions
+                    .into_iter()
+                    .map(|c| ClosureCondition {
+                        condition_id: c.condition_id,
+                        description: c.description,
+                        satisfied: false,
+                        evidence_ref: None,
+                        evidence_digest: None,
+                    })
+                    .collect::<Vec<_>>(),
+            )
+        }
+        None => None,
+    };
+    let effective_conditions = replacement_conditions
+        .as_ref()
+        .unwrap_or(&rec.telos.conditions);
+    validate_condition_namespace(effective_conditions, &rec.telos.rework_preconditions)?;
+
     let archive = ArchivedEpoch {
         telos_id: rec.telos_id.clone(),
         epoch: rec.origin.epoch,
@@ -534,23 +534,70 @@ fn advance_epoch_in_tx(
         rec.telos.revision += 1;
         rec.working.focus = rec.telos.objective.clone();
     }
-    if let Some(conds) = req.replace_conditions {
-        rec.telos.conditions = conds
-            .into_iter()
-            .map(|c| ClosureCondition {
-                condition_id: c.condition_id,
-                description: c.description,
-                satisfied: false,
-                evidence_ref: None,
-                evidence_digest: None,
-            })
-            .collect();
+    if let Some(conditions) = replacement_conditions {
+        rec.telos.conditions = conditions;
         rec.telos.revision += 1;
     }
     rec.status = TriadStatus::Active;
 
     upsert_triad(tx, &rec)?;
     Ok(rec)
+}
+
+fn validate_condition_inputs(inputs: &[ConditionInput], kind: &str) -> Result<()> {
+    let mut seen = BTreeSet::new();
+    for input in inputs {
+        if input.condition_id.trim().is_empty() || input.description.trim().is_empty() {
+            return Err(TelostateError::InvalidArgument(format!(
+                "{kind} entries require non-empty condition_id and description"
+            )));
+        }
+        if !seen.insert(input.condition_id.clone()) {
+            return Err(TelostateError::InvalidArgument(format!(
+                "duplicate {kind}: {}",
+                input.condition_id
+            )));
+        }
+    }
+    Ok(())
+}
+
+fn validate_condition_namespace(
+    goal_conditions: &[ClosureCondition],
+    rework_preconditions: &[ClosureCondition],
+) -> Result<()> {
+    validate_stored_condition_ids(goal_conditions, "goal condition")?;
+    validate_stored_condition_ids(rework_preconditions, "rework precondition")?;
+    for rework in rework_preconditions {
+        if goal_conditions
+            .iter()
+            .any(|goal| goal.condition_id == rework.condition_id)
+        {
+            return Err(TelostateError::InvalidArgument(format!(
+                "rework precondition collides with goal condition: {}",
+                rework.condition_id
+            )));
+        }
+    }
+    Ok(())
+}
+
+fn validate_stored_condition_ids(conditions: &[ClosureCondition], kind: &str) -> Result<()> {
+    let mut seen = BTreeSet::new();
+    for condition in conditions {
+        if condition.condition_id.trim().is_empty() {
+            return Err(TelostateError::InvalidArgument(format!(
+                "{kind} requires a non-empty condition_id"
+            )));
+        }
+        if !seen.insert(condition.condition_id.clone()) {
+            return Err(TelostateError::InvalidArgument(format!(
+                "duplicate {kind}: {}",
+                condition.condition_id
+            )));
+        }
+    }
+    Ok(())
 }
 
 fn ensure_expected_epoch(rec: &TriadRecord, expected_epoch: Option<u32>) -> Result<()> {

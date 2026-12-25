@@ -13,11 +13,21 @@ The Rust `StateCustodyPort` (`telostate::ports`) and the matching
 
 | Port operation | Custody semantics |
 | --- | --- |
-| `commit_generation` | Atomically archives the current `<S0, St, S*>` generation and seals the next epoch-scoped `S0'` inside one immediate SQLite transaction. `expected_epoch`, when supplied, is checked inside the same transaction so stale generation commits fail closed with `generation_conflict`. |
+| `commit_generation` | Atomically archives the current `<S0, St, S*>` generation and seals the next epoch-scoped `S0'` inside one immediate SQLite transaction. `expected_epoch`, when supplied, is checked inside the same transaction so stale generation commits fail closed with `generation_conflict`. Replacement closure conditions are validated against the complete resulting condition namespace before the prior epoch is archived or the new generation is written. |
 | `rollback_generation` | Atomically discards polluted `St` back to the current `S0`, clears any blocker, preserves `S0` and `S*`, and increments the epoch rewind counter inside one immediate SQLite transaction. `expected_epoch` supplies the same stale-write guard. |
 | `sync_active_rework_preconditions` | Synchronizes the caller-authoritative set of active rework items into `S*` as closure preconditions. Unchanged entries keep bound evidence across restart/recovery synchronization; changed entries reset evidence; an empty set clears no-longer-active items. Duplicate identifiers and collisions with baseline goal conditions fail closed. |
 | `begin_active_rework` | Enforces the lifecycle guard before a host starts a repair attempt: the triad must exist, be non-terminal, and currently be `active`; optional epoch guards use the same conflict rule. Waiting triads fail with `rework_precondition_failed`. |
 | `judge_goal_closure` | Produces a pure closure judgment for `S*`: `blocked`, `ready_to_close`, `closed`, or `terminal`, with unsatisfied and missing-evidence condition identifiers across baseline goal conditions and active rework preconditions. The host-supplied baseline-regression fact is part of the judgment input; Telostate does not invent or evaluate runtime policy. |
+
+The active closure-condition namespace is the union of baseline goal conditions
+and retained active rework preconditions. `create_triad`,
+`sync_active_rework_preconditions`, `advance_epoch`, and `commit_generation`
+validate that complete resulting namespace before durable mutation: identifiers
+must be non-empty, duplicates are rejected, and a baseline/rework collision is
+rejected. Replacing baseline conditions does **not** implicitly clear retained
+active rework; hosts must explicitly synchronize an empty or changed rework set
+when the repair is no longer active. A rejected generation therefore leaves the
+current epoch, archive lineage, working state, and bound evidence unchanged.
 
 The legacy operation names `advance_epoch` and `rewind_to_origin` remain
 available as the lower-level epoch and working-state transitions. The newer
