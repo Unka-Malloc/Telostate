@@ -1,7 +1,8 @@
 use crate::TelostateError;
 use crate::custodian::{
-    AdvanceEpochRequest, CreateTriadRequest, Custodian, PatchWorkingRequest, RecordEvidenceRequest,
-    RewindRequest, TryCloseRequest,
+    AdvanceEpochRequest, BeginReworkRequest, ClosureJudgmentRequest, CommitGenerationRequest,
+    CreateTriadRequest, Custodian, PatchWorkingRequest, RecordEvidenceRequest, RewindRequest,
+    RollbackGenerationRequest, SyncActiveReworkPreconditionsRequest, TryCloseRequest,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -73,6 +74,24 @@ fn dispatch_op(cust: &mut Custodian, op: &str, payload: Value) -> crate::Result<
             "protocol": PROTOCOL,
             "engine": "telostate",
             "version": env!("CARGO_PKG_VERSION"),
+            "operations": [
+                "describe",
+                "create_triad",
+                "get_triad",
+                "patch_working",
+                "record_evidence",
+                "try_close",
+                "rewind_to_origin",
+                "advance_epoch",
+                "commit_generation",
+                "rollback_generation",
+                "begin_active_rework",
+                "sync_active_rework_preconditions",
+                "judge_goal_closure",
+                "export_observation_snapshot",
+                "export_anchor",
+                "list_archives",
+            ],
         })),
         "create_triad" => {
             let req: CreateTriadRequest = serde_json::from_value(payload)?;
@@ -102,6 +121,34 @@ fn dispatch_op(cust: &mut Custodian, op: &str, payload: Value) -> crate::Result<
             let req: AdvanceEpochRequest = serde_json::from_value(payload)?;
             Ok(serde_json::to_value(cust.advance_epoch(req)?)?)
         }
+        "commit_generation" => {
+            let req: CommitGenerationRequest = serde_json::from_value(payload)?;
+            Ok(serde_json::to_value(cust.commit_generation(req)?)?)
+        }
+        "rollback_generation" => {
+            let req: RollbackGenerationRequest = serde_json::from_value(payload)?;
+            Ok(serde_json::to_value(cust.rollback_generation(req)?)?)
+        }
+        "begin_active_rework" => {
+            let req: BeginReworkRequest = serde_json::from_value(payload)?;
+            Ok(serde_json::to_value(cust.begin_active_rework(req)?)?)
+        }
+        "sync_active_rework_preconditions" => {
+            let req: SyncActiveReworkPreconditionsRequest = serde_json::from_value(payload)?;
+            Ok(serde_json::to_value(
+                cust.sync_active_rework_preconditions(req)?,
+            )?)
+        }
+        "judge_goal_closure" => {
+            let req: ClosureJudgmentRequest = serde_json::from_value(payload)?;
+            Ok(serde_json::to_value(cust.judge_goal_closure(req)?)?)
+        }
+        "export_observation_snapshot" => {
+            let args: TelosIdArgs = serde_json::from_value(payload)?;
+            Ok(serde_json::to_value(
+                cust.export_observation_snapshot(&args.telos_id)?,
+            )?)
+        }
         "export_anchor" => {
             let args: TelosIdArgs = serde_json::from_value(payload)?;
             Ok(serde_json::to_value(cust.export_anchor(&args.telos_id)?)?)
@@ -130,6 +177,10 @@ fn map_err(err: &TelostateError) -> (&'static str, String) {
             ("unsupported_operation", m.clone())
         }
         TelostateError::InvalidArgument(_) => ("invalid_argument", err.to_string()),
+        TelostateError::GenerationConflict { .. } => ("generation_conflict", err.to_string()),
+        TelostateError::ReworkPreconditionFailed { .. } => {
+            ("rework_precondition_failed", err.to_string())
+        }
         TelostateError::Storage(_) => ("storage_error", err.to_string()),
         TelostateError::Serialization(_) => ("invalid_payload", err.to_string()),
     }

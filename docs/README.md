@@ -9,6 +9,7 @@ documentation entry point; the repository README is the short overview.
 - [Repository README](../README.md) — what the project is, how to run it, and
   how to verify it.
 - [Architecture](architecture.md) — the state triad, SQLite persistence, `telostate.runtime.v1` NDJSON protocol, Go SDK, and custody boundaries.
+- [Positioning](POSITIONING.md) — the implemented custody ports, read-only observation surface, dependency invariant, and integration boundary.
 - [Agent rules](../AGENTS.md) — hard boundaries for Agents working on this
   repository.
 

@@ -99,3 +99,86 @@ func TestTriadLifecycleOverStdio(t *testing.T) {
 		t.Fatalf("expected closed, got %s", closed.Status)
 	}
 }
+
+func TestGenerationCustodyAndObservationSnapshotOverStdio(t *testing.T) {
+	ctx := context.Background()
+	bin := testBinary(t)
+	dbPath := filepath.Join(t.TempDir(), "telostate.sqlite")
+
+	client, err := telostate.NewClient(telostate.Config{
+		Binary:   bin,
+		Database: dbPath,
+	})
+	if err != nil {
+		t.Fatalf("NewClient failed: %v", err)
+	}
+	defer client.Close()
+
+	if _, err := client.CreateTriad(ctx, telostate.CreateTriadRequest{
+		TelosID:       "goal-generation",
+		OriginSummary: "commit base with passing baseline",
+		BaselineRef:   "git:base",
+		Objective:     "exercise generation custody",
+		Conditions: []telostate.ConditionInput{
+			{ConditionID: "verify", Description: "verification evidence is bound"},
+		},
+	}); err != nil {
+		t.Fatalf("CreateTriad failed: %v", err)
+	}
+
+	if _, err := client.RollbackGeneration(ctx, telostate.RollbackGenerationRequest{
+		TelosID:       "goal-generation",
+		ExpectedEpoch: 1,
+		Reason:        "first polluted attempt",
+	}); err != nil {
+		t.Fatalf("RollbackGeneration failed: %v", err)
+	}
+	committed, err := client.CommitGeneration(ctx, telostate.CommitGenerationRequest{
+		TelosID:          "goal-generation",
+		ExpectedEpoch:    1,
+		NewOriginSummary: "commit next with passing baseline",
+		NewBaselineRef:   "git:next",
+	})
+	if err != nil {
+		t.Fatalf("CommitGeneration failed: %v", err)
+	}
+	if committed.Origin.Epoch != 2 {
+		t.Fatalf("expected epoch 2, got %+v", committed.Origin)
+	}
+
+	if _, err := client.SyncActiveReworkPreconditions(ctx, telostate.SyncActiveReworkPreconditionsRequest{
+		TelosID:       "goal-generation",
+		ExpectedEpoch: 2,
+		Preconditions: []telostate.ConditionInput{
+			{ConditionID: "rework-10-1", Description: "repair blocking review finding"},
+		},
+	}); err != nil {
+		t.Fatalf("SyncActiveReworkPreconditions failed: %v", err)
+	}
+	judgment, err := client.JudgeGoalClosure(ctx, telostate.ClosureJudgmentRequest{
+		TelosID: "goal-generation",
+	})
+	if err != nil {
+		t.Fatalf("JudgeGoalClosure failed: %v", err)
+	}
+	if judgment.Decision != "blocked" || judgment.ReadyToClose || judgment.ConditionCount != 2 {
+		t.Fatalf("unexpected closure judgment: %+v", judgment)
+	}
+	if _, err := client.SyncActiveReworkPreconditions(ctx, telostate.SyncActiveReworkPreconditionsRequest{
+		TelosID:       "goal-generation",
+		ExpectedEpoch: 2,
+	}); err != nil {
+		t.Fatalf("clearing active rework preconditions failed: %v", err)
+	}
+
+	snapshot, err := client.ExportObservationSnapshot(ctx, "goal-generation")
+	if err != nil {
+		t.Fatalf("ExportObservationSnapshot failed: %v", err)
+	}
+	if snapshot.CurrentEpoch != 2 || snapshot.TotalRewindCount != 1 || snapshot.GoalClosed {
+		t.Fatalf("unexpected observation snapshot: %+v", snapshot)
+	}
+	if len(snapshot.ArchivedEpochs) != 1 || snapshot.ArchivedEpochs[0] != 1 {
+		t.Fatalf("unexpected archived epochs: %+v", snapshot.ArchivedEpochs)
+	}
+}

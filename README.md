@@ -10,7 +10,7 @@ A host-agnostic Rust state engine and Go SDK that preserves the three irreducibl
 
 ## State
 
-`telostate` `0.1.0` provides the implemented Rust library crate, `telostate`
+`telostate` `0.2.0` provides the implemented Rust library crate, `telostate`
 CLI binary (speaking `telostate.runtime.v1` NDJSON over stdin/stdout), and Go
 SDK (`sdk/go`), ready for standalone packaging and publication. Run the
 verification script below to check the current tree.
@@ -23,7 +23,14 @@ cargo run --locked --bin telostate -- serve --db /tmp/telostate.db
 
 The `serve` subcommand speaks the `telostate.runtime.v1` NDJSON protocol on
 stdin/stdout. Use `--help` for the one-shot subcommands (`create`, `patch`,
-`evidence`, `close`, `rewind`, `advance-epoch`, `anchor`).
+`evidence`, `close`, `rewind`, `advance-epoch`, `commit-generation`,
+`rollback-generation`, `begin-rework`, `sync-rework-preconditions`, `judge-closure`,
+`snapshot`, `anchor`).
+
+`commit-generation` and `rollback-generation` provide transactionally guarded
+state-generation custody for host runtimes. `snapshot` exports the dependency-free
+read-only observation surface (`goal_closed`, `current_epoch`, rollback counts,
+generation lineage, and closure metrics) for external observability probes.
 
 ## Documentation
 
